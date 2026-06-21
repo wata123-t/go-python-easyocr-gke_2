@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ocr-pipeline
+description: GKE Pull-type OCR Pipeline with KEDA
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

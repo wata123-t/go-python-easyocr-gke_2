@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: python-worker
+  namespace: default
+spec:
+  replicas: {{ .Values.pythonWorker.replicaCount }}
+  selector:
+    matchLabels:
+      app: python-worker
+  template:
+    metadata:
+      labels:
+        app: python-worker
+    spec:
+    
+    spec:
+      # 🌟【コスト最適化】Autopilotにスポット（格安枠）で動かすよう命令
+      nodeSelector:
+        #://google.com: "true"
+        cloud.google.com/gke-spot: "true"
+      
+      # スポット回収シグナルが来てから退避するまでの猶予（worker.pyの設計と同期）
+      terminationGracePeriodSeconds: 25
+      
+      serviceAccountName: ocr-app-sa
+      containers:
+      - name: python-worker
+        image: {{ printf "%s-docker.pkg.dev/%s/ocr-pipeline-repo/python-worker:v1" .Values.gcp.region .Values.gcp.projectId }}
+        imagePullPolicy: Always
+        
+        resources:
+        # 🌟【コスト最適化 ＆ エラー防止】Autopilotの最小・最適ルールを適用
+        resources:
+          requests:
+            cpu: "500m"      # 0.5コアあればEasyOCRのCPU推論は十分実用レベルです
+            memory: "2048Mi" # 本物のモデルを展開するために2.0GBへ引き上げ（OOM防止）
+          limits:
+            cpu: "1000m"     # 突発的な重い画像用。Autopilotはlimitsに応じた追加課金はありません
+            memory: "2048Mi" # Autopilotの仕様上、メモリのlimitsはrequestsと同値にする必要が
+
+        env:
+        - name: GCP_PROJECT_ID
+          value: {{ .Values.gcp.projectId }}
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: PYTHONUNBUFFERED
+          value: "1"
+

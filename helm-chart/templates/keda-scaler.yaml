@@ -1,0 +1,53 @@
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: keda-gcp-auth
+  namespace: default
+spec:
+  # 🌟【最重要変更】Secretではなく、Pod自身の持つWorkload Identity（gcp）を使うように指定します
+  podIdentity:
+    provider: gcp
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: python-worker-scaler
+  namespace: default
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: python-worker
+    
+  # キューが空なら0台、初動を早くしたい場合は1に変更
+  minReplicaCount: 1
+  maxReplicaCount: 5
+  
+  # 🌟【変更】処理が終わってからPodを0台に「減らす」までの待ち時間を10秒に縮める
+  # （デフォルトの30秒だと、次の検証まで30秒待たないと0台に戻りません）
+  cooldownPeriod: 10
+  
+  # 🌟【変更】Pub/Subの残件を見に行く間隔を最速の「1秒」にする
+  # （メッセージが届いたことを1秒以内に超高速検知してPodを起動させます）
+  pollingInterval: 2
+  
+  # 🌟 ここを追加：HPAの縮小バッファを無効化（0秒）にする
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 0
+
+  triggers:
+  - type: gcp-pubsub
+    metadata:
+      value: "2"
+      #subscriptionName: "projects/{{ .Values.gcp.projectId }}/subscriptions/ocr-task-sub"
+      #subscriptionName: "projects/acquired-shape-470706-k0/subscriptions/ocr-task-sub"
+      subscriptionName: "projects/{{ .Values.gcp.projectId }}/subscriptions/ocr-task-sub"
+      # 🌟【最適化有効化】Monitoring経由ではなく、直接の生件数を見る
+      subscriptionSizeMetricsMode: "pubsub"
+      # 🌟【最適化有効化】10秒間の平均を見て超高感度に検知
+      subscriptionSizeSamplePeriod: "10"
+    authenticationRef:
+      name: keda-gcp-auth

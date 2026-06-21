@@ -1,0 +1,12 @@
+# GCPの基本設定
+gcp:
+  projectId: ""
+  region: "asia-northeast1"
+
+# Go API (Publisher) の設定
+goApi:
+  replicaCount: 1
+
+# Python Worker (Subscriber) の設定
+pythonWorker:
+  replicaCount: 1
